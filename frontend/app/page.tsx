@@ -1,18 +1,18 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, FileUp, LayoutDashboard, Lightbulb, Settings2, Sparkles, WalletCards } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, FileUp, LayoutDashboard, Lightbulb, Settings2, Tags, TrendingUp, WalletCards } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { API_BASE, apiGet, CategoryTotal, MonthlyPoint, money, Overview, Transaction } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 
-const colors = ["#7c78f6", "#34c6a1", "#6597ff", "#d589eb", "#e8aa67", "#58bdcf", "#a3a9bb", "#72839a"];
+const colors = ["#376d52", "#bb7650", "#667d9b", "#af9361", "#765f86", "#5d8a87", "#8d705e", "#7e8980"];
 const categoryOptions = ["Food & Dining", "Shopping", "Transport", "Healthcare", "Entertainment", "Bills & Utilities", "Education", "Others"];
 const navigation = [
   { label: "Overview", icon: LayoutDashboard, href: "#overview", active: true },
   { label: "Transactions", icon: Activity, href: "#transactions" },
   { label: "Budgets", icon: WalletCards, href: "#budgets" },
-  { label: "Insights", icon: Sparkles, href: "#insights" },
+  { label: "Insights", icon: TrendingUp, href: "#insights" },
   { label: "Suggestions", icon: Lightbulb, href: "#suggestions" },
 ];
 
@@ -51,31 +51,8 @@ export default function Home() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [autoCategorizing, setAutoCategorizing] = useState(false);
-  const [introPhase, setIntroPhase] = useState<"hidden" | "entering" | "exiting">("hidden");
   const fileInput = useRef<HTMLInputElement>(null);
   const initialAutoCategorize = useRef(false);
-  const introStarted = useRef(false);
-  const introTimers = useRef<number[]>([]);
-
-  useEffect(() => {
-    if (introStarted.current) return;
-    introStarted.current = true;
-    if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-    try {
-      if (window.sessionStorage.getItem("finsight-intro-seen")) return;
-      window.sessionStorage.setItem("finsight-intro-seen", "1");
-    } catch { /* The intro still works when browser storage is unavailable. */ }
-    setIntroPhase("entering");
-    introTimers.current.push(window.setTimeout(() => setIntroPhase("exiting"), 1850));
-    introTimers.current.push(window.setTimeout(() => setIntroPhase("hidden"), 2500));
-  }, []);
-
-  function skipIntro() {
-    introTimers.current.forEach(window.clearTimeout);
-    introTimers.current = [];
-    setIntroPhase("exiting");
-    introTimers.current.push(window.setTimeout(() => setIntroPhase("hidden"), 700));
-  }
 
   const refresh = useCallback(async () => {
     setLoading(true);
@@ -109,7 +86,7 @@ export default function Home() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail ?? "Automatic categorization failed");
       if (!silent && result.categorized > 0) {
-        setNotice(`Categorized ${result.categorized} transactions · ${result.model_categorized} AI model · ${result.rule_categorized} local matches`);
+        setNotice(`Categorized ${result.categorized} transactions · ${result.model_categorized} model suggestions · ${result.rule_categorized} rule matches`);
       } else if (!silent && result.categorized === 0) {
         setNotice("No uncategorized transactions matched. You can still assign a category manually.");
       }
@@ -212,23 +189,11 @@ export default function Home() {
   const chartRange = chartMonths.length ? `${monthLabel(chartMonths[0].month)} – ${monthLabel(chartMonths.at(-1)!.month)}` : "Monthly";
 
   return <main className="app-shell">
-    {introPhase !== "hidden" && <div className={`intro-overlay ${introPhase}`} aria-hidden={introPhase === "exiting"}>
-      <div className="intro-grid" />
-      <div className="intro-light-sweep" />
-      <div className="intro-content">
-        <div className="intro-emblem" aria-hidden="true"><div className="intro-ring ring-a" /><div className="intro-ring ring-b" /><div className="intro-ring ring-c" /><div className="intro-core"><Activity size={30} strokeWidth={1.4} /></div><i className="intro-orbit-dot dot-a" /><i className="intro-orbit-dot dot-b" /></div>
-        <div className="intro-brand"><span className="brand-mark"><Activity size={18} /></span><span>fin<span className="brand-light">sight</span></span></div>
-        <p className="intro-kicker">PERSONAL FINANCE INTELLIGENCE</p>
-        <h2><span>See your money</span><strong>in a new light.</strong></h2>
-        <div className="intro-progress"><i /></div>
-      </div>
-      <button className="intro-skip" onClick={skipIntro} type="button">Skip intro <span>↗</span></button>
-    </div>}
     <aside className="sidebar">
       <a className="brand" href="#overview"><span className="brand-mark"><Activity size={19} /></span><span>fin<span className="brand-light">sight</span></span></a>
       <div className="workspace-label">WORKSPACE</div>
       <nav className="nav-list">{navigation.map(({ label, icon: Icon, href, active }) => <a key={label} className={`nav-item ${active ? "active" : ""}`} href={href}><Icon size={18} strokeWidth={1.8} /><span>{label}</span>{label === "Insights" && <span className="nav-dot" />}</a>)}</nav>
-      <div className="sidebar-bottom"><div className="upgrade-card"><div className="upgrade-icon"><Sparkles size={16} /></div><strong>Your money, made clearer</strong><p>Import transactions to unlock your personal overview.</p><button onClick={() => fileInput.current?.click()}>Get started <span>↗</span></button></div><a className="nav-item" href="#settings"><Settings2 size={18} /><span>Settings</span></a><a className="nav-item" href="#help"><CircleHelp size={18} /><span>Help & support</span></a></div>
+      <div className="sidebar-bottom"><a className="nav-item" href="#settings"><Settings2 size={18} /><span>Settings</span></a><a className="nav-item" href="#help"><CircleHelp size={18} /><span>Help & support</span></a></div>
       <div className="profile"><div className="avatar">F</div><div><strong>My FinSight</strong><span>Personal workspace</span></div><ChevronDown size={15} /></div>
     </aside>
 
@@ -237,13 +202,12 @@ export default function Home() {
       <div className="content">
         <section className="hero-panel">
           <div className="hero-copy">
-            <div className="eyebrow"><span className="status-pulse" />AI-POWERED PERSONAL FINANCE</div>
-            <h1>The future of your <span>finances.</span></h1>
-            <p className="subtitle">Understand your spending, plan ahead, and make your next money move with clarity.</p>
+            <div className="eyebrow">YOUR FINANCES</div>
+            <h1>Know where your money goes.</h1>
+            <p className="subtitle">A clear view of income, spending, and the limits you set for yourself.</p>
             <div className="hero-actions"><Button className="primary-button" onClick={() => fileInput.current?.click()}><FileUp size={17} /> Import transactions</Button><a className="hero-secondary" href="#insights">Discover your insights <span>↓</span></a></div>
             <input ref={fileInput} type="file" accept=".csv,text/csv" hidden onChange={e => { void upload(e.target.files?.[0]); e.currentTarget.value = ""; }} />
           </div>
-          <div className="hero-art" aria-hidden="true"><div className="hero-halo halo-one" /><div className="hero-halo halo-two" /><div className="hero-orbit"><span /><span /><span /></div><div className="hero-core"><Activity size={35} strokeWidth={1.2} /><small>FINANCIAL CLARITY</small></div><div className="hero-art-caption"><span>YOUR MONEY</span><i /> IN FOCUS</div></div>
         </section>
 
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
@@ -253,8 +217,8 @@ export default function Home() {
         <div className="stats-grid">{cards.map(({ title, value, icon: Icon, tint, note }) => <article className="stat-card" key={title}><div className="stat-top"><span>{title}</span><i className={`stat-icon ${tint}`}><Icon size={17} /></i></div>{loading ? <Skeleton /> : <strong className="stat-value">{value}</strong>}<span className="stat-note">{note}</span></article>)}</div>
 
         <div className="chart-grid">
-          <article className="panel trend-panel"><div className="panel-heading"><div><h3>Income vs. spending</h3><p>Recorded amounts by calendar month · gaps shown as zero</p></div><span className="panel-pill">{chartRange}</span></div>
-            {loading ? <div className="chart-loading"><Skeleton /><Skeleton /><Skeleton /></div> : chartMonths.length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={chartMonths} margin={{ top: 16, right: 8, left: 8, bottom: 0 }} barGap={7}><CartesianGrid stroke="#252c3d" vertical={false} /><XAxis dataKey="month" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={18} tick={{ fill: "#858da3", fontSize: 10 }} tickFormatter={v => monthLabel(String(v))} /><YAxis tickLine={false} axisLine={false} width={54} tick={{ fill: "#858da3", fontSize: 10 }} tickFormatter={v => new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(Number(v))} /><Tooltip content={<CashFlowTooltip />} cursor={{ fill: "rgba(151,168,205,.08)" }} /><Bar dataKey="income" name="Income" fill="#35c69f" radius={[5, 5, 0, 0]} maxBarSize={27} /><Bar dataKey="expenditure" name="Spending" fill="#9286ff" radius={[5, 5, 0, 0]} maxBarSize={27} /></BarChart></ResponsiveContainer></div> : <div className="empty-chart"><span className="empty-illustration"><Activity size={22} /></span><strong>No monthly activity yet</strong><p>Import a CSV to see your cash flow over time.</p><button onClick={() => fileInput.current?.click()}>Import a CSV</button></div>}
+          <article className="panel trend-panel"><div className="panel-heading"><div><h3>Income and spending</h3><p>Recorded totals by month. Months without transactions are shown as zero.</p></div><span className="panel-pill">{chartRange}</span></div>
+            {loading ? <div className="chart-loading"><Skeleton /><Skeleton /><Skeleton /></div> : chartMonths.length ? <div className="chart-wrap"><ResponsiveContainer width="100%" height="100%"><BarChart data={chartMonths} margin={{ top: 16, right: 8, left: 8, bottom: 0 }} barGap={7}><CartesianGrid stroke="#e5e9e4" vertical={false} /><XAxis dataKey="month" tickLine={false} axisLine={false} interval="preserveStartEnd" minTickGap={18} tick={{ fill: "#77817a", fontSize: 10 }} tickFormatter={v => monthLabel(String(v))} /><YAxis tickLine={false} axisLine={false} width={54} tick={{ fill: "#77817a", fontSize: 10 }} tickFormatter={v => new Intl.NumberFormat("en-IN", { notation: "compact", maximumFractionDigits: 1 }).format(Number(v))} /><Tooltip content={<CashFlowTooltip />} cursor={{ fill: "rgba(54,91,68,.06)" }} /><Bar dataKey="income" name="Income" fill="#397451" radius={[3, 3, 0, 0]} maxBarSize={27} /><Bar dataKey="expenditure" name="Spending" fill="#bd795d" radius={[3, 3, 0, 0]} maxBarSize={27} /></BarChart></ResponsiveContainer></div> : <div className="empty-chart"><span className="empty-illustration"><Activity size={22} /></span><strong>No monthly activity yet</strong><p>Import a CSV to see your cash flow over time.</p><button onClick={() => fileInput.current?.click()}>Import a CSV</button></div>}
             <div className="legend"><span><i className="legend-income" />Income</span><span><i className="legend-spending" />Spending</span><span className="chart-note">Hover a month for exact totals and net</span></div>
           </article>
           <article className="panel category-panel"><div className="panel-heading"><div><h3>Spending by category</h3><p>Expense distribution</p></div><span className="panel-pill">All time</span></div>
@@ -263,10 +227,10 @@ export default function Home() {
         </div>
 
         <div className="lower-grid">
-          <article className="panel insight-panel" id="insights"><div className="panel-heading"><div><h3>Financial insights</h3><p>Observations based on imported activity</p></div><Sparkles size={17} color="#9d93ff" /></div>
-            {loading ? <div className="table-loading"><Skeleton /><Skeleton /></div> : insights.length ? <div className="insight-list">{insights.map((item, index) => <div className="insight-row" key={`${String(item.kind)}-${index}`}><span className="insight-symbol"><Sparkles size={14} /></span><div><strong>{item.kind === "highest_spending_category" ? `Top spending category: ${String(item.category)}` : item.kind === "month_over_month" ? `Spending changed ${Number(item.change_percent) > 0 ? "up" : "down"} ${Math.abs(Number(item.change_percent))}% month over month` : `Budget exceeded: ${String(item.category)}`}</strong><p>{item.kind === "highest_spending_category" ? `${money(String(item.amount))} in recorded expenses` : item.kind === "month_over_month" ? `${money(String(item.current))} this month vs ${money(String(item.previous))} last month` : `${money(String(item.spent))} spent against ${money(String(item.budget))}`}</p></div></div>)}</div> : <div className="panel-empty">More history will create useful insights. Import activity to get started.</div>}
+          <article className="panel insight-panel" id="insights"><div className="panel-heading"><div><h3>Financial insights</h3><p>Based on the transactions you’ve imported</p></div><TrendingUp size={17} color="#537863" /></div>
+            {loading ? <div className="table-loading"><Skeleton /><Skeleton /></div> : insights.length ? <div className="insight-list">{insights.map((item, index) => <div className="insight-row" key={`${String(item.kind)}-${index}`}><span className="insight-symbol"><Activity size={14} /></span><div><strong>{item.kind === "highest_spending_category" ? `Top spending category: ${String(item.category)}` : item.kind === "month_over_month" ? `Spending changed ${Number(item.change_percent) > 0 ? "up" : "down"} ${Math.abs(Number(item.change_percent))}% month over month` : `Budget exceeded: ${String(item.category)}`}</strong><p>{item.kind === "highest_spending_category" ? `${money(String(item.amount))} in recorded expenses` : item.kind === "month_over_month" ? `${money(String(item.current))} this month vs ${money(String(item.previous))} last month` : `${money(String(item.spent))} spent against ${money(String(item.budget))}`}</p></div></div>)}</div> : <div className="panel-empty">Insights will appear here when there’s enough transaction history.</div>}
           </article>
-          <article className="panel budget-panel" id="budgets"><div className="panel-heading"><div><h3>Monthly budgets</h3><p>Set a spending limit by category</p></div><WalletCards size={17} color="#69b6f1" /></div>
+          <article className="panel budget-panel" id="budgets"><div className="panel-heading"><div><h3>Monthly budgets</h3><p>Choose a monthly limit for a category</p></div><WalletCards size={17} color="#537863" /></div>
             {budgets.length > 0 && <div className="budget-list">{budgets.map(budget => { const spent = monthlyCategories.find(row => row.category === budget.category)?.expenditure ?? "0"; const progress = Number(spent) / Number(budget.monthly_limit) * 100; return <div className="budget-item" key={budget.id}>{editingBudgetId === budget.id ? <form className="budget-edit-row" onSubmit={event => { event.preventDefault(); void updateBudget(budget.category); }}><span>{budget.category}</span><input type="number" min="0.01" step="0.01" required aria-label={`New monthly limit for ${budget.category}`} value={editingBudgetAmount} onChange={event => setEditingBudgetAmount(event.target.value)} /><button type="submit">Save</button><button type="button" className="cancel-edit" onClick={() => setEditingBudgetId(null)}>Cancel</button></form> : <div className="budget-line"><span>{budget.category}</span><strong>{money(spent)} <i>/ {money(budget.monthly_limit)}</i></strong><button className="budget-edit-button" type="button" aria-label={`Edit ${budget.category} monthly limit`} onClick={() => { setEditingBudgetId(budget.id); setEditingBudgetAmount(String(budget.monthly_limit)); }}>Edit</button></div>}<div className="budget-track"><span style={{ width: `${Math.min(100, progress)}%`, background: progress > 100 ? "#e8798b" : "#7773ed" }} /></div></div>; })}</div>}
             <form className="budget-form" onSubmit={event => void saveBudget(event)}><select value={budgetCategory} onChange={event => setBudgetCategory(event.target.value)} aria-label="Budget category">{categoryOptions.map(category => <option key={category}>{category}</option>)}</select><input type="number" min="0.01" step="0.01" required placeholder="Monthly limit" value={budgetAmount} onChange={event => setBudgetAmount(event.target.value)} aria-label="Monthly budget limit"/><button type="submit">Save</button></form>
             {!budgets.length && <div className="budget-help">Set your first monthly limit to track category spending.</div>}
@@ -287,8 +251,8 @@ export default function Home() {
           </article>
         </div>
 
-        <article className="panel transactions-panel" id="transactions"><div className="panel-heading"><div><h3>Transactions</h3><p>AI predictions first, with transparent local matches when no model is installed.</p></div><div className="transaction-tools"><button className="auto-category-button" type="button" disabled={autoCategorizing} onClick={() => void autoCategorize()}><Sparkles size={14} />{autoCategorizing ? "Categorizing…" : "Auto-categorize"}</button><form className="transaction-filters" onSubmit={event => { event.preventDefault(); setSearchTerm(draftSearch.trim()); }}><input type="search" aria-label="Search transactions" placeholder="Search description" value={draftSearch} onChange={event => setDraftSearch(event.target.value)} /><select aria-label="Filter by type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option></select><select aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="">All categories</option><option value="Uncategorized">Uncategorized</option>{categoryOptions.map(category => <option key={category}>{category}</option>)}</select><button type="submit">Search</button></form></div></div>
-          {loading ? <div className="table-loading"><Skeleton /><Skeleton /><Skeleton /></div> : transactions.length ? <div className="table-scroll"><table><thead><tr><th>DESCRIPTION</th><th>DATE</th><th>CATEGORY</th><th>TYPE</th><th className="amount-col">AMOUNT</th></tr></thead><tbody>{transactions.map(tx => <tr key={tx.id}><td><span className={`tx-icon ${tx.type}`}>{tx.type === "income" ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</span><span className="description-stack"><span className="description-cell">{tx.description}</span>{tx.category_source === "model" ? <small className="source-label model">AI model</small> : tx.category_source === "rule" ? <small className="source-label rule">Local match</small> : tx.category_source === "manual" ? <small className="source-label manual">Manually set</small> : null}</span></td><td className="table-muted">{new Date(`${tx.date}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td><td><select aria-label={`Category for ${tx.description}`} className="category-select" value={tx.category ?? ""} onChange={e => void correctCategory(tx.id, e.target.value)}><option value="">Uncategorized</option>{categoryOptions.map(category => <option key={category} value={category}>{category}</option>)}</select></td><td><span className={`type-label ${tx.type}`}>{tx.type}</span></td><td className={`amount-col ${tx.type}`}>{tx.type === "income" ? "+" : "−"}{money(tx.amount)}</td></tr>)}</tbody></table></div> : <div className="empty-table"><div className="empty-illustration"><FileUp size={21} /></div><div><strong>Your transactions will appear here</strong><p>Upload a CSV with Date, Description, Amount and Type columns.</p></div><button className="secondary-button" onClick={() => fileInput.current?.click()}>Choose CSV</button></div>}
+        <article className="panel transactions-panel" id="transactions"><div className="panel-heading"><div><h3>Transactions</h3><p>Review, search, filter, and change transaction categories.</p></div><div className="transaction-tools"><button className="auto-category-button" type="button" disabled={autoCategorizing} onClick={() => void autoCategorize()}><Tags size={14} />{autoCategorizing ? "Categorizing…" : "Categorize uncategorized"}</button><form className="transaction-filters" onSubmit={event => { event.preventDefault(); setSearchTerm(draftSearch.trim()); }}><input type="search" aria-label="Search transactions" placeholder="Search description" value={draftSearch} onChange={event => setDraftSearch(event.target.value)} /><select aria-label="Filter by type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option></select><select aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="">All categories</option><option value="Uncategorized">Uncategorized</option>{categoryOptions.map(category => <option key={category}>{category}</option>)}</select><button type="submit">Search</button></form></div></div>
+          {loading ? <div className="table-loading"><Skeleton /><Skeleton /><Skeleton /></div> : transactions.length ? <div className="table-scroll"><table><thead><tr><th>DESCRIPTION</th><th>DATE</th><th>CATEGORY</th><th>TYPE</th><th className="amount-col">AMOUNT</th></tr></thead><tbody>{transactions.map(tx => <tr key={tx.id}><td><span className={`tx-icon ${tx.type}`}>{tx.type === "income" ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</span><span className="description-stack"><span className="description-cell">{tx.description}</span>{tx.category_source === "model" ? <small className="source-label model">Model suggestion</small> : tx.category_source === "rule" ? <small className="source-label rule">Suggested match</small> : tx.category_source === "manual" ? <small className="source-label manual">You changed this</small> : null}</span></td><td className="table-muted">{new Date(`${tx.date}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td><td><select aria-label={`Category for ${tx.description}`} className="category-select" value={tx.category ?? ""} onChange={e => void correctCategory(tx.id, e.target.value)}><option value="">Uncategorized</option>{categoryOptions.map(category => <option key={category} value={category}>{category}</option>)}</select></td><td><span className={`type-label ${tx.type}`}>{tx.type}</span></td><td className={`amount-col ${tx.type}`}>{tx.type === "income" ? "+" : "−"}{money(tx.amount)}</td></tr>)}</tbody></table></div> : <div className="empty-table"><div className="empty-illustration"><FileUp size={21} /></div><div><strong>Your transactions will appear here</strong><p>Upload a CSV with Date, Description, Amount and Type columns.</p></div><button className="secondary-button" onClick={() => fileInput.current?.click()}>Choose CSV</button></div>}
         </article>
         <footer className="footer"><span>FinSight <span className="footer-dot">·</span> Personal finance, in focus</span><span>Built around your data</span></footer>
       </div>
