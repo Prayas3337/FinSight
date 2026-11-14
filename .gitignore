@@ -1,0 +1,26 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+
+# Local finance data and generated models
+backend/data/*.db
+backend/data/*.db-*
+backend/data/*.sqlite*
+data/raw/**
+data/processed/**
+ml/artifacts/**
+ml/reports/**
+
+# Next.js
+frontend/node_modules/
+frontend/.next/
+frontend/out/
+frontend/.env.local
+
+# Local environment files
+.env
+*.log
