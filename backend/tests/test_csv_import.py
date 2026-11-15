@@ -8,11 +8,28 @@ from sqlalchemy.orm import Session
 
 from app.db.base import Base
 from app.models import Transaction
+from app.api.routes.analytics import totals
 from app.services.csv_import import import_csv, make_dedupe_key, parse_amount, parse_date
 from app.services.category_fallback import fallback_category
 
 
 class CsvParsingTests(unittest.TestCase):
+    def test_overview_totals_sum_every_income_and_expense_row(self):
+        engine = create_engine("sqlite:///:memory:")
+        Base.metadata.create_all(engine)
+        with Session(engine) as db:
+            for index, (amount, tx_type) in enumerate(((Decimal("120.00"), "income"),
+                                                        (Decimal("45.50"), "income"),
+                                                        (Decimal("25.00"), "expense"))):
+                db.add(Transaction(date=date(2026, 11, index + 1), description=f"row {index}",
+                                   amount=amount, type=tx_type, category=None,
+                                   category_source="unassigned", dedupe_key=f"key-{index}"))
+            db.commit()
+            income, spending, count = totals(db)
+            self.assertEqual(income, Decimal("165.50"))
+            self.assertEqual(spending, Decimal("25.00"))
+            self.assertEqual(count, 3)
+
     def test_amount_is_magnitude_and_two_decimal_places(self):
         self.assertEqual(parse_amount("-$1,234.567"), Decimal("1234.57"))
 

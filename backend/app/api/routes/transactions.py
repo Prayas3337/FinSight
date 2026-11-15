@@ -1,10 +1,10 @@
 from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
-from sqlalchemy import func, or_, select
+from sqlalchemy import delete, func, or_, select
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
 from app.db.session import get_db
-from app.models import Transaction
+from app.models import ImportBatch, Transaction
 from app.schemas.imports import ImportResult
 from app.schemas.transaction import CategoryUpdate, TransactionPage, TransactionRead
 from app.services.csv_import import import_csv
@@ -12,6 +12,16 @@ from app.services.category_fallback import fallback_category
 from app.services.ml_inference import classify
 
 router = APIRouter(prefix="/transactions", tags=["transactions"])
+
+
+@router.delete("")
+def clear_transaction_data(db: Session = Depends(get_db)):
+    transaction_count = db.scalar(select(func.count()).select_from(Transaction)) or 0
+    batch_count = db.scalar(select(func.count()).select_from(ImportBatch)) or 0
+    db.execute(delete(Transaction))
+    db.execute(delete(ImportBatch))
+    db.commit()
+    return {"deleted_transactions": transaction_count, "deleted_import_batches": batch_count}
 
 
 @router.post("/auto-categorize")

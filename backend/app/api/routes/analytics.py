@@ -3,7 +3,7 @@ from datetime import date, timedelta
 from decimal import Decimal
 
 from fastapi import APIRouter, Depends, HTTPException, Query
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.db.session import get_db
@@ -14,24 +14,23 @@ router = APIRouter(tags=["analytics"])
 
 
 def totals(db: Session):
-    income = Decimal("0.00")
-    expenditure = Decimal("0.00")
-    txs = db.scalars(select(Transaction)).all()
-    for tx in txs:
-        if tx.type == "income":
-            income += tx.amount
-        else:
-            expenditure += tx.amount
-    return txs, income, expenditure
+    income = db.scalar(
+        select(func.coalesce(func.sum(Transaction.amount), 0)).where(Transaction.type == "income")
+    )
+    expenditure = db.scalar(
+        select(func.coalesce(func.sum(Transaction.amount), 0)).where(Transaction.type == "expense")
+    )
+    transaction_count = db.scalar(select(func.count(Transaction.id))) or 0
+    return Decimal(str(income or 0)), Decimal(str(expenditure or 0)), transaction_count
 
 
 @router.get("/analytics/overview", response_model=Overview)
 def overview(db: Session = Depends(get_db)):
-    txs, income, expenditure = totals(db)
+    income, expenditure, transaction_count = totals(db)
     net = income - expenditure
     return {"income": income, "expenditure": expenditure, "net_savings": net,
             "savings_rate": float(net / income * 100) if income else None,
-            "transaction_count": len(txs)}
+            "transaction_count": transaction_count}
 
 
 @router.get("/analytics/monthly", response_model=list[MonthlyPoint])

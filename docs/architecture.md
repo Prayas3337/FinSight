@@ -25,6 +25,7 @@ The backend creates its tables at startup for this initial MVP. A migration syst
 | GET | `/transactions` | Search, filter by category/type/date, and paginate |
 | PATCH | `/transactions/{id}/category` | Correct category manually or clear it |
 | POST | `/transactions/auto-categorize` | Categorize existing uncategorized rows with the model, then conservative local phrase matches |
+| DELETE | `/transactions` | Remove all transactions and CSV import records; preserves budgets |
 | GET | `/analytics/overview` | Income, expenditure, net savings, savings rate |
 | GET | `/analytics/monthly` | Monthly income and expense series |
 | GET | `/analytics/categories?month=YYYY-MM` | Category expense totals; optional month filter |

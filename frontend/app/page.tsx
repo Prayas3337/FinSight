@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Activity, ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, FileUp, LayoutDashboard, Lightbulb, Settings2, Tags, TrendingUp, WalletCards } from "lucide-react";
+import { Activity, ArrowDownLeft, ArrowUpRight, Bell, ChevronDown, CircleHelp, FileUp, LayoutDashboard, Lightbulb, RefreshCw, Settings2, Tags, TrendingUp, WalletCards } from "lucide-react";
 import { Bar, BarChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { API_BASE, apiGet, CategoryTotal, MonthlyPoint, money, Overview, Transaction } from "@/lib/api";
 import { Button } from "@/components/ui/button";
@@ -51,6 +51,8 @@ export default function Home() {
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [autoCategorizing, setAutoCategorizing] = useState(false);
+  const [showResetConfirmation, setShowResetConfirmation] = useState(false);
+  const [resettingTransactions, setResettingTransactions] = useState(false);
   const fileInput = useRef<HTMLInputElement>(null);
   const initialAutoCategorize = useRef(false);
 
@@ -112,8 +114,12 @@ export default function Home() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.detail ?? "Import failed");
       const rowIssues = (result.errors ?? []).slice(0, 3).map((issue: { row: number; reason: string }) => `row ${issue.row}: ${issue.reason}`).join(" · ");
-      setNotice(`Imported ${result.accepted_rows} transactions · ${result.duplicate_rows} duplicates · ${result.rejected_rows} invalid rows${rowIssues ? ` — ${rowIssues}` : ""}`);
       await refresh();
+      setNotice(result.accepted_rows > 0
+        ? `Imported ${result.accepted_rows} new transactions · ${result.duplicate_rows} duplicates skipped · ${result.rejected_rows} invalid rows${rowIssues ? ` — ${rowIssues}` : ""}`
+        : result.duplicate_rows > 0 && result.rejected_rows === 0
+          ? `No new transactions were added: all ${result.duplicate_rows} rows already exist. The overview totals are unchanged.`
+          : `No transactions were imported · ${result.duplicate_rows} duplicates · ${result.rejected_rows} invalid rows${rowIssues ? ` — ${rowIssues}` : ""}`);
     } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Import failed"); }
   }
 
@@ -157,6 +163,23 @@ export default function Home() {
     } catch (cause) { setNotice(cause instanceof Error ? cause.message : "Could not update budget limit"); }
   }
 
+  async function clearTransactionData() {
+    setResettingTransactions(true);
+    try {
+      const response = await fetch(`${API_BASE}/transactions`, { method: "DELETE" });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.detail ?? "Could not clear imported data");
+      setShowResetConfirmation(false);
+      setDraftSearch(""); setSearchTerm(""); setTypeFilter(""); setCategoryFilter("");
+      setNotice(`Removed ${result.deleted_transactions} transactions and ${result.deleted_import_batches} CSV import records.`);
+      await refresh();
+    } catch (cause) {
+      setNotice(cause instanceof Error ? cause.message : "Could not clear imported data");
+    } finally {
+      setResettingTransactions(false);
+    }
+  }
+
   const hasTransactions = (overview?.transaction_count ?? 0) > 0;
   const cards = [
     { title: "Total income", value: overview ? money(overview.income) : "—", icon: ArrowDownLeft, tint: "green", note: "Across imported transactions" },
@@ -169,6 +192,19 @@ export default function Home() {
     const limit = Number(budget.monthly_limit);
     return { category: budget.category, spent, limit, excess: spent - limit };
   }).filter(item => item.excess > 0);
+  const currentMonthPoint = monthly.find(point => point.month === `${new Date().getFullYear()}-${String(new Date().getMonth() + 1).padStart(2, "0")}`);
+  const monthIncome = Number(currentMonthPoint?.income ?? 0);
+  const monthSpend = Number(currentMonthPoint?.expenditure ?? 0);
+  const monthNet = monthIncome - monthSpend;
+  const suggestions = [
+    ...overBudgetItems.map(item => ({ key: `over-${item.category}`, tone: "over", title: `${item.category} is over its monthly limit`, body: `${money(item.spent)} spent against ${money(item.limit)}. Reduce spending by ${money(item.excess)} to return within this limit.`, amount: `+${money(item.excess)}`, href: "#budgets", action: "Adjust budget" })),
+    ...budgets.map(budget => {
+      const spent = Number(monthlyCategories.find(row => row.category === budget.category)?.expenditure ?? 0);
+      const limit = Number(budget.monthly_limit);
+      return { budget, spent, limit };
+    }).filter(item => item.spent > 0 && item.spent < item.limit && item.spent / item.limit >= 0.8).map(item => ({ key: `near-${item.budget.category}`, tone: "near", title: `${item.budget.category} is close to its limit`, body: `${money(item.spent)} of ${money(item.limit)} used this month; ${money(item.limit - item.spent)} remains.`, amount: `${Math.round(item.spent / item.limit * 100)}%`, href: "#budgets", action: "Review budget" })),
+    ...insights.filter(item => item.kind === "month_over_month" && Number(item.change_percent) > 0).slice(0, 1).map(item => ({ key: "spend-rise", tone: "trend", title: "Spending is higher than last month", body: `${money(String(item.current))} this month vs ${money(String(item.previous))} last month. Review category activity to find what changed.`, amount: `+${Number(item.change_percent)}%`, href: "#insights", action: "View insights" })),
+  ].slice(0, 4);
   const chartMonths = (() => {
     if (!monthly.length) return [];
     const points = new Map(monthly.map(point => [point.month, { income: Number(point.income), expenditure: Number(point.expenditure) }]));
@@ -213,7 +249,8 @@ export default function Home() {
         {notice && <div className="notice" role="status">{notice}<button onClick={() => setNotice("")}>×</button></div>}
         {error && <div className="error-banner" role="alert"><span>{error}. Make sure the FastAPI service is running.</span><button onClick={() => void refresh()}>Retry</button></div>}
 
-        <div className="section-heading"><div><h2>Overview</h2><span className="muted">All imported activity</span></div><span className="live-label"><span /> Imported data</span></div>
+        <div className="section-heading"><div><h2>Overview</h2><span className="muted">All imported activity</span></div><div className="overview-actions"><button className="overview-refresh" type="button" onClick={() => void refresh()} disabled={loading}><RefreshCw size={13} className={loading ? "refresh-spinning" : ""} />{loading ? "Updating…" : "Refresh totals"}</button><span className="live-label"><span /> Imported data</span></div></div>
+        <section className="month-brief" aria-label="This month at a glance"><div><span className="brief-label">THIS MONTH</span><strong>{money(monthSpend)}</strong><small>spent from recorded transactions</small></div><div className="brief-divider"/><div><span className="brief-label">INCOME</span><strong>{money(monthIncome)}</strong><small>recorded this month</small></div><div className="brief-divider"/><div><span className="brief-label">NET CASH FLOW</span><strong className={monthNet < 0 ? "negative" : "positive"}>{monthNet < 0 ? "−" : "+"}{money(Math.abs(monthNet))}</strong><small>income less spending</small></div><div className="brief-mark"><Activity size={18}/><span>Live from your imports</span></div></section>
         <div className="stats-grid">{cards.map(({ title, value, icon: Icon, tint, note }) => <article className="stat-card" key={title}><div className="stat-top"><span>{title}</span><i className={`stat-icon ${tint}`}><Icon size={17} /></i></div>{loading ? <Skeleton /> : <strong className="stat-value">{value}</strong>}<span className="stat-note">{note}</span></article>)}</div>
 
         <div className="chart-grid">
@@ -238,8 +275,8 @@ export default function Home() {
         </div>
 
         <article className="panel suggestions-panel" id="suggestions">
-          <div className="panel-heading"><div><h3>Suggestions</h3><p>Categories where this month’s spending is above your limit</p></div><Lightbulb size={18} color="#f0c875" /></div>
-          {loading ? <div className="table-loading"><Skeleton /><Skeleton /></div> : !budgets.length ? <div className="suggestion-empty">Set a monthly category limit in <a href="#budgets">Budgets</a> to see how your spending compares.</div> : overBudgetItems.length ? <div className="suggestion-list">{overBudgetItems.map(item => <div className="suggestion-row" key={item.category}><span className="suggestion-icon"><ArrowUpRight size={16} /></span><div className="suggestion-copy"><strong>{item.category} is over its limit by {money(item.excess)}.</strong><span>This month: {money(item.spent)} spent against a {money(item.limit)} limit.</span></div><span className="overage-amount">+{money(item.excess)}</span></div>)}</div> : <div className="suggestion-empty">No category is above its monthly limit based on the transactions recorded this month.</div>}
+          <div className="panel-heading"><div><h3>Suggestions</h3><p>Practical next steps based on your budgets and recorded spending</p></div><Lightbulb size={18} color="#b47c43" /></div>
+          {loading ? <div className="table-loading"><Skeleton /><Skeleton /></div> : suggestions.length ? <div className="suggestion-cards">{suggestions.map(item => <article className={`suggestion-card ${item.tone}`} key={item.key}><div className="suggestion-card-top"><span className="suggestion-badge">{item.tone === "over" ? "OVER LIMIT" : item.tone === "near" ? "NEAR LIMIT" : "MONTHLY TREND"}</span><strong>{item.amount}</strong></div><h4>{item.title}</h4><p>{item.body}</p><a href={item.href}>{item.action}<span>→</span></a></article>)}</div> : <div className="suggestion-calm"><span><Lightbulb size={17}/></span><div><strong>{budgets.length ? "You’re within your tracked limits" : "Start with a monthly budget"}</strong><p>{budgets.length ? "No budget warnings or spending increases are visible in the imported data for this month." : "Set a category limit and FinSight will surface warnings here when recorded spending approaches it."}</p></div><a href="#budgets">{budgets.length ? "Review budgets" : "Set a limit"}<span>→</span></a></div>}
         </article>
 
         <div className="ml-grid">
@@ -251,9 +288,10 @@ export default function Home() {
           </article>
         </div>
 
-        <article className="panel transactions-panel" id="transactions"><div className="panel-heading"><div><h3>Transactions</h3><p>Review, search, filter, and change transaction categories.</p></div><div className="transaction-tools"><button className="auto-category-button" type="button" disabled={autoCategorizing} onClick={() => void autoCategorize()}><Tags size={14} />{autoCategorizing ? "Categorizing…" : "Categorize uncategorized"}</button><form className="transaction-filters" onSubmit={event => { event.preventDefault(); setSearchTerm(draftSearch.trim()); }}><input type="search" aria-label="Search transactions" placeholder="Search description" value={draftSearch} onChange={event => setDraftSearch(event.target.value)} /><select aria-label="Filter by type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option></select><select aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="">All categories</option><option value="Uncategorized">Uncategorized</option>{categoryOptions.map(category => <option key={category}>{category}</option>)}</select><button type="submit">Search</button></form></div></div>
+        <article className="panel transactions-panel" id="transactions"><div className="panel-heading"><div><h3>Transactions</h3><p>Review, search, filter, and change transaction categories.</p></div><div className="transaction-tools"><button className="auto-category-button" type="button" disabled={autoCategorizing} onClick={() => void autoCategorize()}><Tags size={14} />{autoCategorizing ? "Categorizing…" : "Categorize uncategorized"}</button><button className="clear-data-button" type="button" onClick={() => setShowResetConfirmation(true)}>Clear imported data</button><form className="transaction-filters" onSubmit={event => { event.preventDefault(); setSearchTerm(draftSearch.trim()); }}><input type="search" aria-label="Search transactions" placeholder="Search description" value={draftSearch} onChange={event => setDraftSearch(event.target.value)} /><select aria-label="Filter by type" value={typeFilter} onChange={event => setTypeFilter(event.target.value)}><option value="">All types</option><option value="income">Income</option><option value="expense">Expense</option></select><select aria-label="Filter by category" value={categoryFilter} onChange={event => setCategoryFilter(event.target.value)}><option value="">All categories</option><option value="Uncategorized">Uncategorized</option>{categoryOptions.map(category => <option key={category}>{category}</option>)}</select><button type="submit">Search</button></form></div></div>
           {loading ? <div className="table-loading"><Skeleton /><Skeleton /><Skeleton /></div> : transactions.length ? <div className="table-scroll"><table><thead><tr><th>DESCRIPTION</th><th>DATE</th><th>CATEGORY</th><th>TYPE</th><th className="amount-col">AMOUNT</th></tr></thead><tbody>{transactions.map(tx => <tr key={tx.id}><td><span className={`tx-icon ${tx.type}`}>{tx.type === "income" ? <ArrowDownLeft size={16} /> : <ArrowUpRight size={16} />}</span><span className="description-stack"><span className="description-cell">{tx.description}</span>{tx.category_source === "model" ? <small className="source-label model">Model suggestion</small> : tx.category_source === "rule" ? <small className="source-label rule">Suggested match</small> : tx.category_source === "manual" ? <small className="source-label manual">You changed this</small> : null}</span></td><td className="table-muted">{new Date(`${tx.date}T00:00:00`).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" })}</td><td><select aria-label={`Category for ${tx.description}`} className="category-select" value={tx.category ?? ""} onChange={e => void correctCategory(tx.id, e.target.value)}><option value="">Uncategorized</option>{categoryOptions.map(category => <option key={category} value={category}>{category}</option>)}</select></td><td><span className={`type-label ${tx.type}`}>{tx.type}</span></td><td className={`amount-col ${tx.type}`}>{tx.type === "income" ? "+" : "−"}{money(tx.amount)}</td></tr>)}</tbody></table></div> : <div className="empty-table"><div className="empty-illustration"><FileUp size={21} /></div><div><strong>Your transactions will appear here</strong><p>Upload a CSV with Date, Description, Amount and Type columns.</p></div><button className="secondary-button" onClick={() => fileInput.current?.click()}>Choose CSV</button></div>}
         </article>
+        {showResetConfirmation && <div className="reset-backdrop" role="presentation"><section className="reset-dialog" role="alertdialog" aria-modal="true" aria-labelledby="reset-title" aria-describedby="reset-description" onKeyDown={event => { if (event.key === "Escape" && !resettingTransactions) setShowResetConfirmation(false); }}><span className="reset-dialog-mark"><Activity size={17} /></span><h2 id="reset-title">Clear imported transaction data?</h2><p id="reset-description">This permanently removes every transaction and CSV import record from this workspace. Your monthly budget limits will stay.</p><div className="reset-actions"><button type="button" autoFocus className="reset-cancel" disabled={resettingTransactions} onClick={() => setShowResetConfirmation(false)}>Keep data</button><button type="button" className="reset-confirm" disabled={resettingTransactions} onClick={() => void clearTransactionData()}>{resettingTransactions ? "Clearing…" : "Clear all transactions"}</button></div></section></div>}
         <footer className="footer"><span>FinSight <span className="footer-dot">·</span> Personal finance, in focus</span><span>Built around your data</span></footer>
       </div>
     </section>

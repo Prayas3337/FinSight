@@ -2,6 +2,7 @@ import csv
 import hashlib
 import io
 import json
+import re
 from datetime import date, datetime
 from decimal import Decimal, InvalidOperation
 
@@ -13,6 +14,26 @@ from app.services.ml_inference import classify
 from app.services.category_fallback import fallback_category
 
 REQUIRED_COLUMNS = {"Date", "Description", "Amount", "Type"}
+HEADER_ALIASES = {
+    "date": "Date", "transaction date": "Date", "posted date": "Date",
+    "description": "Description", "details": "Description", "merchant": "Description", "name": "Description",
+    "amount": "Amount", "transaction amount": "Amount", "value": "Amount",
+    "type": "Type", "transaction type": "Type", "direction": "Type",
+}
+
+
+def _read_csv(content: bytes) -> str:
+    for encoding in ("utf-8-sig", "cp1252", "latin-1"):
+        try:
+            return content.decode(encoding)
+        except UnicodeDecodeError:
+            continue
+    raise ValueError("Could not read this file. Save it as CSV (UTF-8) and try again.")
+
+
+def _canonical_header(value: str | None) -> str:
+    normalized = re.sub(r"[^a-z0-9]+", " ", (value or "").strip().casefold()).strip()
+    return HEADER_ALIASES.get(normalized, (value or "").strip())
 
 
 def parse_date(value: str) -> date:
@@ -39,7 +60,10 @@ def parse_date(value: str) -> date:
 
 def parse_amount(value: str) -> Decimal:
     try:
-        amount = Decimal(value.strip().replace(",", "").replace("$", "").replace("₹", ""))
+        raw = value.strip().replace(",", "").replace("$", "").replace("₹", "").replace("€", "").replace("£", "")
+        if raw.startswith("(") and raw.endswith(")"):
+            raw = "-" + raw[1:-1].strip()
+        amount = Decimal(raw)
     except (InvalidOperation, AttributeError):
         raise ValueError("Amount must be a valid number") from None
     if not amount.is_finite() or amount == 0:
@@ -59,12 +83,16 @@ def make_dedupe_key(tx_date: date, description: str, amount: Decimal, tx_type: s
 
 
 def import_csv(db: Session, filename: str, content: bytes) -> dict:
+    text = _read_csv(content)
     try:
-        text = content.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise ValueError("CSV must be UTF-8 encoded") from None
-    reader = csv.DictReader(io.StringIO(text, newline=""))
-    headers = set(reader.fieldnames or [])
+        dialect = csv.Sniffer().sniff(text[:8192], delimiters=",;\t|")
+    except csv.Error:
+        dialect = csv.excel
+    reader = csv.DictReader(io.StringIO(text, newline=""), dialect=dialect)
+    if not reader.fieldnames:
+        raise ValueError("The CSV is empty or has no header row.")
+    reader.fieldnames = [_canonical_header(name) for name in reader.fieldnames]
+    headers = set(reader.fieldnames)
     missing = sorted(REQUIRED_COLUMNS - headers)
     if missing:
         raise ValueError(f"Missing required CSV columns: {', '.join(missing)}")
@@ -87,6 +115,10 @@ def import_csv(db: Session, filename: str, content: bytes) -> dict:
                 raise ValueError("Description must be 500 characters or fewer")
             amount = parse_amount(row.get("Amount") or "")
             tx_type = (row.get("Type") or "").strip().casefold()
+            if tx_type in {"debit", "withdrawal", "withdraw", "purchase", "outflow"}:
+                tx_type = "expense"
+            elif tx_type in {"credit", "deposit", "inflow", "income"}:
+                tx_type = "income"
             if tx_type not in {"income", "expense"}:
                 raise ValueError("Type must be income or expense")
             key = make_dedupe_key(tx_date, description, amount, tx_type)
